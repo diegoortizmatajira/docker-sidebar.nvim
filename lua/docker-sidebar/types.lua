@@ -55,19 +55,9 @@
 --- @field quit string[]
 --- @field refresh string[]
 --- @field refresh_all string[]
---- @field start string[]
---- @field stop string[]
---- @field restart string[]
---- @field pause string[]
---- @field unpause string[]
---- @field remove string[]
---- @field logs string[]
---- @field exec string[]
---- @field up string[]
---- @field down string[]
---- @field edit string[]
---- @field inspect string[]
 --- @field help string[]
+
+--- @alias DockerSidebar.NodeKind "deployment"|"service"|"container"|"network"|"volume"
 
 --- @class DockerSidebar.ComposeConfig
 --- @field project_dirs string[]|fun(): string[] Workspace directories to scan for compose files
@@ -75,7 +65,8 @@
 --- @field scan_depth integer Max recursion depth under each project dir
 
 --- @class DockerSidebar.SidebarConfig
---- @field keybindings DockerSidebar.SidebarKeybindingsConfig
+--- @field keybindings DockerSidebar.SidebarKeybindingsConfig Navigation keys (action -> keys)
+--- @field node_actions table<DockerSidebar.NodeKind, table<string, string|false|fun(node: table): DockerSidebar.CommandSpec|nil>> Per node kind, `key = action name | function(node) -> CommandSpec`; `false` disables a default key
 --- @field confirm_destructive boolean Prompt before deployment `down` / service or container `remove`
 --- @field hide_panel_on_run boolean|table<string, boolean> Hide the sidebar when an action runs: true for all actions, or a per-action map (e.g. `{ logs = true, exec = true }`); unlisted actions don't hide
 
