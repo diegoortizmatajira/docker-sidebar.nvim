@@ -15,32 +15,24 @@ describe("config", function()
 			assert.is_true(config.default.compose.scan_depth > 0)
 		end)
 
-		it("has all sidebar keybindings", function()
+		it("has all sidebar navigation keybindings", function()
 			local kb = config.default.sidebar.keybindings
-			local actions = {
-				"toggle_expand",
-				"expand",
-				"collapse",
-				"quit",
-				"refresh",
-				"refresh_all",
-				"start",
-				"stop",
-				"restart",
-				"pause",
-				"unpause",
-				"remove",
-				"logs",
-				"exec",
-				"help",
-				"up",
-				"down",
-				"edit",
-				"inspect",
-			}
+			local actions = { "toggle_expand", "expand", "collapse", "quit", "refresh", "refresh_all", "help" }
 			for _, action in ipairs(actions) do
 				assert.is_table(kb[action], "missing keybinding for: " .. action)
 			end
+		end)
+
+		it("maps keys to action names for every node kind", function()
+			local node_actions = config.default.sidebar.node_actions
+			for _, kind in ipairs({ "deployment", "service", "container", "network", "volume" }) do
+				assert.is_table(node_actions[kind], "missing node_actions for: " .. kind)
+			end
+			assert.are.equal("up", node_actions.deployment.u)
+			assert.are.equal("edit", node_actions.deployment.E)
+			assert.are.equal("exec", node_actions.service.e)
+			assert.are.equal("inspect", node_actions.network.i)
+			assert.are.equal("inspect", node_actions.volume.i)
 		end)
 
 		it("defaults sidebar.confirm_destructive to true", function()

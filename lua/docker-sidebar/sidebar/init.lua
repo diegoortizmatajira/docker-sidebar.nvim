@@ -16,8 +16,6 @@ local M = {
 	previous_winid = nil,
 }
 
-local ACTIONS = { "start", "stop", "restart", "pause", "unpause", "remove", "logs", "exec", "up", "down" }
-
 local NAV_KEYS = { "toggle_expand", "expand", "collapse", "refresh", "refresh_all", "help", "quit" }
 local NAV_DESCRIPTIONS = {
 	toggle_expand = "Toggle expand/collapse",
@@ -39,6 +37,8 @@ local ACTION_DESCRIPTIONS = {
 	exec = "Exec shell",
 	up = "Up (compose up -d)",
 	down = "Down (confirms)",
+	edit = "Open compose file",
+	inspect = "Inspect (view JSON)",
 }
 
 --- Attempt to refresh the nearest ancestor node with a refresh function, walking up from
@@ -102,19 +102,13 @@ local function hide_panel_if_configured(action)
 	end
 end
 
---- Dispatches `action` on the node under the cursor: builds a command spec, confirms
---- destructive actions, runs it through `runner.run`, and refreshes the nearest ancestor with
---- a `refresh` function once a background action completes.
---- @param action string
-local function dispatch_action(action)
-	local node = M.tree:get_node()
-	if not node then
-		return
-	end
-	local spec = nodes.build_command_spec(action, node)
-	if not spec then
-		return
-	end
+--- Runs a command spec for `node`: confirms destructive actions, hides the panel if
+--- configured, runs it through `runner.run`, and refreshes the nearest ancestor with a
+--- `refresh` function once a background action completes.
+--- @param action string Action name (used for confirmation and `hide_panel_on_run`)
+--- @param node DockerSidebar.SidebarNodeData|NuiTree.Node
+--- @param spec DockerSidebar.CommandSpec
+local function run_spec(action, node, spec)
 	if not confirm_if_destructive(action, node) then
 		return
 	end
@@ -129,6 +123,16 @@ local function dispatch_action(action)
 		end)
 	else
 		runner.run(spec)
+	end
+end
+
+--- Dispatches the built-in `action` on `node`.
+--- @param action string
+--- @param node DockerSidebar.SidebarNodeData|NuiTree.Node
+local function dispatch_action(action, node)
+	local spec = nodes.build_command_spec(action, node)
+	if spec then
+		run_spec(action, node, spec)
 	end
 end
 
@@ -187,9 +191,34 @@ local function inspect_node(node)
 	pcall(vim.api.nvim_buf_set_name, bufnr, string.format("docker-inspect://%s/%s", node.kind, node.docker_name))
 end
 
+--- Runs the action bound to `key` for the kind of the node under the cursor, per
+--- `sidebar.node_actions`.
+--- @param key string
+local function run_node_action(key)
+	local node = M.tree:get_node()
+	if not node then
+		return
+	end
+	local action = (config.current.sidebar.node_actions[node.kind] or {})[key]
+	if not action then
+		vim.notify(string.format("DockerSidebar: '%s' is not bound on this node", key), vim.log.levels.WARN)
+	elseif type(action) == "function" then
+		local spec = action(node)
+		if spec then
+			run_spec("custom", node, spec)
+		end
+	elseif action == "edit" then
+		open_compose_file(node)
+	elseif action == "inspect" then
+		inspect_node(node)
+	else
+		dispatch_action(action, node)
+	end
+end
+
 --- Builds the help window's contents: the always-available navigation keys, then the action
---- keys that apply to the node under the cursor. When no node is focused (or its kind isn't
---- recognized), every action is listed unfiltered.
+--- keys bound for the kind of the node under the cursor. When no node is focused, the actions
+--- of every kind are listed.
 --- @param node DockerSidebar.SidebarNodeData|NuiTree.Node|nil
 --- @return string[] lines
 local function build_help_lines(node)
@@ -202,24 +231,33 @@ local function build_help_lines(node)
 	table.insert(lines, "Actions" .. (node and node.kind and (" (" .. node.kind .. ")") or ""))
 	table.insert(lines, "")
 
-	local supported = node and nodes.supported_actions(node.kind) or nil
-	local shown_any = false
-	for _, action in ipairs(ACTIONS) do
-		if not supported or supported[action] then
-			table.insert(lines, string.format("  %-10s %s", table.concat(kb[action], "/"), ACTION_DESCRIPTIONS[action]))
-			shown_any = true
+	local node_actions = config.current.sidebar.node_actions
+	local kinds = node and { node.kind } or vim.tbl_keys(node_actions)
+	table.sort(kinds, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+	local entries = {}
+	for _, kind in ipairs(kinds) do
+		for key, action in pairs(node_actions[kind] or {}) do
+			if action then
+				local label = type(action) == "function" and "Custom action" or ACTION_DESCRIPTIONS[action] or action
+				if not node then
+					label = string.format("%s (%s)", label, kind)
+				end
+				table.insert(entries, { key = key, label = label })
+			end
 		end
 	end
-	-- Not runner actions (no CommandSpec), so they aren't tracked by nodes.supported_actions.
-	if not node or node.kind == "deployment" then
-		table.insert(lines, string.format("  %-10s %s", table.concat(kb.edit, "/"), "Open compose file"))
-		shown_any = true
+	table.sort(entries, function(a, b)
+		if a.label ~= b.label then
+			return a.label < b.label
+		end
+		return a.key < b.key
+	end)
+	for _, entry in ipairs(entries) do
+		table.insert(lines, string.format("  %-10s %s", entry.key, entry.label))
 	end
-	if not node or node.kind == "network" or node.kind == "volume" then
-		table.insert(lines, string.format("  %-10s %s", table.concat(kb.inspect, "/"), "Inspect (view JSON)"))
-		shown_any = true
-	end
-	if not shown_any then
+	if #entries == 0 then
 		table.insert(lines, "  (no actions apply to this node)")
 	end
 	return lines
@@ -351,22 +389,18 @@ function M.init()
 	for _, key in ipairs(kb.help) do
 		M.split:map("n", key, show_help)
 	end
-	for _, key in ipairs(kb.edit) do
-		M.split:map("n", key, function()
-			open_compose_file(M.tree:get_node())
-		end)
-	end
-	for _, key in ipairs(kb.inspect) do
-		M.split:map("n", key, function()
-			inspect_node(M.tree:get_node())
-		end)
-	end
-	for _, action in ipairs(ACTIONS) do
-		for _, key in ipairs(kb[action]) do
-			M.split:map("n", key, function()
-				dispatch_action(action)
-			end)
+	local bound_keys = {}
+	for _, actions_by_key in pairs(config.current.sidebar.node_actions) do
+		for key, action in pairs(actions_by_key) do
+			if action then
+				bound_keys[key] = true
+			end
 		end
+	end
+	for key in pairs(bound_keys) do
+		M.split:map("n", key, function()
+			run_node_action(key)
+		end)
 	end
 	for _, key in ipairs(kb.quit) do
 		M.split:map("n", key, function()

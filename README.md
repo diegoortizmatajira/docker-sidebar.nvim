@@ -79,19 +79,20 @@ require('docker-sidebar').setup({
             quit          = { 'q' },
             refresh       = { 'r' },
             refresh_all   = { 'R' },
-            start         = { 's' },
-            stop          = { 'S' },
-            restart       = { 'x' },
-            pause         = { 'p' },
-            unpause       = { 'P' },
-            remove        = { 'd' },
-            logs          = { 'L' },
-            exec          = { 'e' },
-            up            = { 'u' },
-            down          = { 'U' },
-            edit          = { 'E' },
-            inspect       = { 'i' },
             help          = { '?' },
+        },
+        -- Per node kind: `key = action name`. The same key may mean different things on
+        -- different kinds. Set a key to `false` to disable a default binding.
+        -- Actions: start, stop, restart, pause, unpause, remove, logs, exec, up, down, edit, inspect
+        node_actions = {
+            deployment = { u = 'up', U = 'down', s = 'start', S = 'stop', x = 'restart',
+                           p = 'pause', P = 'unpause', L = 'logs', E = 'edit' },
+            service    = { s = 'start', S = 'stop', x = 'restart', p = 'pause', P = 'unpause',
+                           d = 'remove', L = 'logs', e = 'exec' },
+            container  = { s = 'start', S = 'stop', x = 'restart', p = 'pause', P = 'unpause',
+                           d = 'remove', L = 'logs', e = 'exec' },
+            network    = { i = 'inspect' },
+            volume     = { i = 'inspect' },
         },
         -- Gate deployment `down` and service/container `remove` behind a confirmation prompt
         confirm_destructive = true,
@@ -185,8 +186,8 @@ vim.keymap.set('n', '<leader>ds', '<cmd>DockerSidebarToggle<cr>', { desc = 'Togg
 
 ### Sidebar keybindings
 
-Once the sidebar is open, the following keys are available (configurable via
-`sidebar.keybindings`):
+Once the sidebar is open, the following keys are available. Navigation keys are configurable
+via `sidebar.keybindings`; action keys via `sidebar.node_actions` (see below):
 
 | Key            | Action                | Applies to                          |
 | -------------- | --------------------- | ------------------------------------ |
@@ -210,8 +211,47 @@ Once the sidebar is open, the following keys are available (configurable via
 | `E`            | Open compose file in the main window | deployment              |
 | `i`            | Inspect (view JSON) in the main window | network, volume       |
 
-Pressing an action key on a node that doesn't support it (e.g. `u`/`U` on a service node, or
-`i` on anything but a network/volume node) shows a warning instead of doing nothing silently.
+Pressing a key that isn't bound for the node's kind (e.g. `u`/`U` on a service node) shows a
+warning instead of doing nothing silently.
+
+#### Customizing node actions
+
+`sidebar.node_actions` maps `key = action` separately for each node kind (`deployment`,
+`service`, `container`, `network`, `volume`). It is merged with the defaults, so you only
+list what you change:
+
+```lua
+sidebar = {
+    node_actions = {
+        service = { e = false, ['<C-e>'] = 'exec', l = 'logs' }, -- rebind exec, add `l`
+        deployment = { U = false },                              -- disable `down` key
+    },
+}
+```
+
+A value can also be a function `function(node) return CommandSpec end` to run any command.
+The node exposes `project`, `service`, `cwd`, `container_id` and `text`; the returned spec
+goes through the configured runner like built-in actions:
+
+```lua
+node_actions = {
+    service = {
+        F = function(n)
+            return {
+                cmd = 'docker',
+                args = { 'compose', '-p', n.project, 'up', '-d', '--force-recreate', n.service },
+                cwd = n.cwd,
+                task_name = ('Recreate %s (%s)'):format(n.service, n.project),
+                mode = 'background', -- or 'interactive' for a terminal
+            }
+        end,
+    },
+}
+```
+
+Available actions: `start`, `stop`, `restart`, `pause`, `unpause`, `remove`, `logs`, `exec`,
+`up`, `down` (runner actions), `edit` (open the compose file) and `inspect` (view JSON).
+Not every action applies to every kind (e.g. `up` only works on a deployment).
 
 `L` (logs) follows every service's output at once when pressed on a deployment node
 (`docker compose logs -f`); press it on a service or container instead to follow just that

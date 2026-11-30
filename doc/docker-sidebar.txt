@@ -46,7 +46,8 @@ documented with examples in the README.
 
 Once the sidebar is open, press `?` to open a floating help window listing
 the keybindings that apply to the node under the cursor. Default keys
-(all configurable via `sidebar.keybindings` in |docker-sidebar-setup|):
+(navigation keys via `sidebar.keybindings`, action keys per node kind via
+`sidebar.node_actions`, both in |docker-sidebar-setup|):
 
     t / <CR>   Toggle expand/collapse
     o          Expand node
@@ -69,9 +70,16 @@ the keybindings that apply to the node under the cursor. Default keys
     E          Open compose file in the main window (deployment)
     i          Inspect (view JSON) in the main window (network, volume)
 
-Pressing an action key on a node that doesn't support it (e.g. `u`/`U` on a
-service node, or `i` on anything but a network/volume node) shows a warning
-instead of doing nothing silently.
+`sidebar.node_actions` maps `key = action` for each node kind (deployment,
+service, container, network, volume); set a key to `false` to disable a
+default. Example: >lua
+    node_actions = { service = { e = false, ['<C-e>'] = 'exec' } }
+<
+Actions: start, stop, restart, pause, unpause, remove, logs, exec, up, down,
+edit, inspect.
+
+Pressing a key that isn't bound for the node's kind shows a warning instead of
+doing nothing silently.
 
 A scaled service (`docker compose up --scale <service>=N`) shows up as one
 expandable node regardless of replica count. Actions on it target the whole
