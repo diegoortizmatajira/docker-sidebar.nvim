@@ -277,6 +277,17 @@ describe("nodes.build_command_spec", function()
 			end)
 		end
 
+		it("passes every known compose file as -f", function()
+			local with_files = vim.tbl_extend("force", node, {
+				config_files = { "/project/compose.yml", "/project/compose.dev.yml" },
+			})
+			local spec = nodes.build_command_spec("start", with_files)
+			assert.are.same(
+				{ "compose", "-f", "/project/compose.yml", "-f", "/project/compose.dev.yml", "-p", "myapp", "start", "web" },
+				spec.args
+			)
+		end)
+
 		it("remove", function()
 			local spec = nodes.build_command_spec("remove", node)
 			assert.are.same({ "compose", "-p", "myapp", "rm", "-f", "web" }, spec.args)

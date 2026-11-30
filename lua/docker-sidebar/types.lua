@@ -43,6 +43,7 @@
 --- @field project string
 --- @field state "running"|"partial"|"stopped"|"down" "down" = known only from a scanned compose file, never started
 --- @field config_file? string Primary compose file path; nil when only known from live Docker state
+--- @field config_files? string[] Every compose file of the project (passed as `-f` to `docker compose`)
 --- @field cwd? string Directory of config_file, used as cwd for `docker compose -p` invocations
 --- @field containers DockerSidebar.ContainerInfo[]
 --- @field networks DockerSidebar.NetworkInfo[]

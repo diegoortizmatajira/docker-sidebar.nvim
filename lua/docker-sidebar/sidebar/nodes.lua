@@ -22,6 +22,7 @@ local M = {
 --- @field service? string Compose service name, present on service nodes
 --- @field container_id? string The container id, present on container nodes once created
 --- @field cwd? string The deployment's compose-file directory, present on deployment/service nodes
+--- @field config_files? string[] All of the deployment's compose files, passed as `-f` to `docker compose`
 --- @field config_file? string The deployment's compose file path, present on deployment nodes when known
 --- @field docker_name? string The real Docker object name for `docker network/volume inspect`, present on network/volume nodes
 --- @field state? "running"|"stopped"|"paused"|"restarting"|"other" Container status, present on container nodes
@@ -100,6 +101,8 @@ function M.new_service_node(deployment, service_name, containers)
 		project = deployment.project,
 		service = service_name,
 		cwd = deployment.cwd,
+		config_file = deployment.config_file,
+		config_files = deployment.config_files,
 		expandable = true,
 	}, children)
 end
@@ -233,6 +236,7 @@ function M.new_deployment_node(deployment)
 		project = deployment.project,
 		cwd = deployment.cwd,
 		config_file = deployment.config_file,
+		config_files = deployment.config_files,
 		expandable = true,
 		refresh = function(self, tree)
 			local updated = find_deployment(deployment.project)
@@ -247,6 +251,7 @@ function M.new_deployment_node(deployment)
 			}, self:get_id())
 			self.description = string.format("(%s)", updated.state)
 			self.config_file = updated.config_file
+			self.config_files = updated.config_files
 			self.cwd = updated.cwd
 			self:expand()
 			tree:render()
@@ -328,13 +333,29 @@ local function with_shell_fallback(cmd)
 	return args
 end
 
+--- Builds a `docker compose` argument list for a deployment/service node: `-f` for every known
+--- compose file (so the right files are used no matter the cwd or file names), then `-p`, then
+--- the subcommand and its arguments.
+--- @param n DockerSidebar.SidebarNodeData
+--- @param ... string
+--- @return string[]
+local function compose_args(n, ...)
+	local args = { "compose" }
+	local files = n.config_files or (n.config_file and { n.config_file }) or {}
+	for _, file in ipairs(files) do
+		vim.list_extend(args, { "-f", file })
+	end
+	vim.list_extend(args, { "-p", n.project, ... })
+	return args
+end
+
 --- @type table<string, table<string, fun(node: DockerSidebar.SidebarNodeData): DockerSidebar.CommandSpec>>
 local builders = {
 	deployment = {
 		up = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "up", "-d" },
+				args = compose_args(n, "up", "-d"),
 				cwd = n.cwd,
 				task_name = ("Up %s"):format(n.project),
 				mode = "background",
@@ -343,7 +364,7 @@ local builders = {
 		down = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "down" },
+				args = compose_args(n, "down"),
 				cwd = n.cwd,
 				task_name = ("Down %s"):format(n.project),
 				mode = "background",
@@ -352,7 +373,7 @@ local builders = {
 		start = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "start" },
+				args = compose_args(n, "start"),
 				cwd = n.cwd,
 				task_name = ("Start %s"):format(n.project),
 				mode = "background",
@@ -361,7 +382,7 @@ local builders = {
 		stop = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "stop" },
+				args = compose_args(n, "stop"),
 				cwd = n.cwd,
 				task_name = ("Stop %s"):format(n.project),
 				mode = "background",
@@ -370,7 +391,7 @@ local builders = {
 		restart = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "restart" },
+				args = compose_args(n, "restart"),
 				cwd = n.cwd,
 				task_name = ("Restart %s"):format(n.project),
 				mode = "background",
@@ -379,7 +400,7 @@ local builders = {
 		pause = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "pause" },
+				args = compose_args(n, "pause"),
 				cwd = n.cwd,
 				task_name = ("Pause %s"):format(n.project),
 				mode = "background",
@@ -388,7 +409,7 @@ local builders = {
 		unpause = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "unpause" },
+				args = compose_args(n, "unpause"),
 				cwd = n.cwd,
 				task_name = ("Unpause %s"):format(n.project),
 				mode = "background",
@@ -397,7 +418,7 @@ local builders = {
 		logs = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "logs", "-f" },
+				args = compose_args(n, "logs", "-f"),
 				cwd = n.cwd,
 				task_name = ("Logs: %s"):format(n.project),
 				mode = "interactive",
@@ -408,7 +429,7 @@ local builders = {
 		start = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "start", n.service },
+				args = compose_args(n, "start", n.service),
 				cwd = n.cwd,
 				task_name = ("Start %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -417,7 +438,7 @@ local builders = {
 		stop = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "stop", n.service },
+				args = compose_args(n, "stop", n.service),
 				cwd = n.cwd,
 				task_name = ("Stop %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -426,7 +447,7 @@ local builders = {
 		restart = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "restart", n.service },
+				args = compose_args(n, "restart", n.service),
 				cwd = n.cwd,
 				task_name = ("Restart %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -435,7 +456,7 @@ local builders = {
 		pause = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "pause", n.service },
+				args = compose_args(n, "pause", n.service),
 				cwd = n.cwd,
 				task_name = ("Pause %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -444,7 +465,7 @@ local builders = {
 		unpause = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "unpause", n.service },
+				args = compose_args(n, "unpause", n.service),
 				cwd = n.cwd,
 				task_name = ("Unpause %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -453,7 +474,7 @@ local builders = {
 		remove = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "rm", "-f", n.service },
+				args = compose_args(n, "rm", "-f", n.service),
 				cwd = n.cwd,
 				task_name = ("Remove %s (%s)"):format(n.service, n.project),
 				mode = "background",
@@ -462,7 +483,7 @@ local builders = {
 		logs = function(n)
 			return {
 				cmd = "docker",
-				args = { "compose", "-p", n.project, "logs", "-f", n.service },
+				args = compose_args(n, "logs", "-f", n.service),
 				cwd = n.cwd,
 				task_name = ("Logs: %s (%s)"):format(n.service, n.project),
 				mode = "interactive",
@@ -471,7 +492,7 @@ local builders = {
 		exec = function(n)
 			return {
 				cmd = "docker",
-				args = with_shell_fallback({ "compose", "-p", n.project, "exec", n.service }),
+				args = with_shell_fallback(compose_args(n, "exec", n.service)),
 				cwd = n.cwd,
 				task_name = ("Exec: %s (%s)"):format(n.service, n.project),
 				mode = "interactive",

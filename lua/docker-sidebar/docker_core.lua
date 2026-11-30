@@ -56,14 +56,23 @@ local function build_live_deployment(live, scan_info)
 	local project = live.Name
 	local containers = docker.list_compose_containers(project)
 	local config_file = scan_info and scan_info.config_file
+	local cwd = scan_info and scan_info.cwd or nil
+	local config_files = scan_info and { scan_info.config_file } or nil
 	if not config_file and live.ConfigFiles and live.ConfigFiles ~= "" then
-		config_file = vim.split(live.ConfigFiles, ",")[1]
+		config_files = vim.split(live.ConfigFiles, ",")
+		config_file = config_files[1]
+	end
+	-- Live-only projects (not found by the workspace scan) still need a cwd so that
+	-- `docker compose -p <project> up` can find the compose file.
+	if not cwd and config_file then
+		cwd = vim.fs.dirname(config_file)
 	end
 	return {
 		project = project,
 		state = M.aggregate_state(containers),
 		config_file = config_file,
-		cwd = scan_info and scan_info.cwd or nil,
+		config_files = config_files,
+		cwd = cwd,
 		containers = containers,
 		networks = docker.list_compose_networks(project),
 		volumes = docker.list_compose_volumes(project),
@@ -77,6 +86,7 @@ local function build_down_deployment(scan_info)
 		project = scan_info.name,
 		state = "down",
 		config_file = scan_info.config_file,
+		config_files = { scan_info.config_file },
 		cwd = scan_info.cwd,
 		containers = synthesize_containers(scan_info.name, scan_info.services),
 		networks = {},

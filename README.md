@@ -230,7 +230,7 @@ sidebar = {
 ```
 
 A value can also be a function `function(node) return CommandSpec end` to run any command.
-The node exposes `project`, `service`, `cwd`, `container_id` and `text`; the returned spec
+The node exposes `project`, `service`, `cwd`, `config_files` (all compose files, deployment/service nodes, when known), `container_id` and `text`; the returned spec
 goes through the configured runner like built-in actions:
 
 ```lua
@@ -241,7 +241,12 @@ node_actions = {
             action = function(n)
                 return {
                     cmd = 'docker',
-                    args = { 'compose', '-p', n.project, 'up', '-d', '--force-recreate', n.service },
+                    args = vim.list_extend(
+                        vim.iter(n.config_files or {}):fold({ 'compose' }, function(a, f)
+                            return vim.list_extend(a, { '-f', f })
+                        end),
+                        { '-p', n.project, 'up', '-d', '--force-recreate', n.service }
+                    ),
                     cwd = n.cwd,
                     task_name = ('Recreate %s (%s)'):format(n.service, n.project),
                     mode = 'background', -- or 'interactive' for a terminal
