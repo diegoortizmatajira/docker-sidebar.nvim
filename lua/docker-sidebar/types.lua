@@ -59,6 +59,14 @@
 
 --- @alias DockerSidebar.NodeKind "deployment"|"service"|"container"|"network"|"volume"
 
+--- @alias DockerSidebar.NodeActionFn fun(node: table): DockerSidebar.CommandSpec|nil
+
+--- @class DockerSidebar.NodeActionSpec
+--- @field action string|DockerSidebar.NodeActionFn Built-in action name or custom function
+--- @field desc? string Text shown in the `?` help window
+
+--- @alias DockerSidebar.NodeActionBinding string|DockerSidebar.NodeActionFn|DockerSidebar.NodeActionSpec
+
 --- @class DockerSidebar.ComposeConfig
 --- @field project_dirs string[]|fun(): string[] Workspace directories to scan for compose files
 --- @field file_patterns string[] e.g. {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
@@ -66,7 +74,7 @@
 
 --- @class DockerSidebar.SidebarConfig
 --- @field keybindings DockerSidebar.SidebarKeybindingsConfig Navigation keys (action -> keys)
---- @field node_actions table<DockerSidebar.NodeKind, table<string, string|false|fun(node: table): DockerSidebar.CommandSpec|nil>> Per node kind, `key = action name | function(node) -> CommandSpec`; `false` disables a default key
+--- @field node_actions table<DockerSidebar.NodeKind, table<string, string|false|DockerSidebar.NodeActionBinding>> Per node kind, `key = action name | function(node) -> CommandSpec`; `false` disables a default key
 --- @field confirm_destructive boolean Prompt before deployment `down` / service or container `remove`
 --- @field hide_panel_on_run boolean|table<string, boolean> Hide the sidebar when an action runs: true for all actions, or a per-action map (e.g. `{ logs = true, exec = true }`); unlisted actions don't hide
 

@@ -236,18 +236,25 @@ goes through the configured runner like built-in actions:
 ```lua
 node_actions = {
     service = {
-        F = function(n)
-            return {
-                cmd = 'docker',
-                args = { 'compose', '-p', n.project, 'up', '-d', '--force-recreate', n.service },
-                cwd = n.cwd,
-                task_name = ('Recreate %s (%s)'):format(n.service, n.project),
-                mode = 'background', -- or 'interactive' for a terminal
-            }
-        end,
+        F = {
+            desc = 'Recreate (up --force-recreate)', -- shown in the `?` help window
+            action = function(n)
+                return {
+                    cmd = 'docker',
+                    args = { 'compose', '-p', n.project, 'up', '-d', '--force-recreate', n.service },
+                    cwd = n.cwd,
+                    task_name = ('Recreate %s (%s)'):format(n.service, n.project),
+                    mode = 'background', -- or 'interactive' for a terminal
+                }
+            end,
+        },
     },
 }
 ```
+
+A bare function (without the `{ desc, action }` wrapper) also works but shows as
+"Custom action" in the help window. `desc` can wrap built-in action names too
+(`{ action = 'logs', desc = 'Tail logs' }`).
 
 Available actions: `start`, `stop`, `restart`, `pause`, `unpause`, `remove`, `logs`, `exec`,
 `up`, `down` (runner actions), `edit` (open the compose file) and `inspect` (view JSON).

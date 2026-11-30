@@ -200,6 +200,9 @@ local function run_node_action(key)
 		return
 	end
 	local action = (config.current.sidebar.node_actions[node.kind] or {})[key]
+	if type(action) == "table" then
+		action = action.action
+	end
 	if not action then
 		vim.notify(string.format("DockerSidebar: '%s' is not bound on this node", key), vim.log.levels.WARN)
 	elseif type(action) == "function" then
@@ -240,7 +243,15 @@ local function build_help_lines(node)
 	for _, kind in ipairs(kinds) do
 		for key, action in pairs(node_actions[kind] or {}) do
 			if action then
-				local label = type(action) == "function" and "Custom action" or ACTION_DESCRIPTIONS[action] or action
+				local desc
+				if type(action) == "table" then
+					desc = action.desc
+					action = action.action
+				end
+				local label = desc
+					or (type(action) == "function" and "Custom action")
+					or ACTION_DESCRIPTIONS[action]
+					or action
 				if not node then
 					label = string.format("%s (%s)", label, kind)
 				end
